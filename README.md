@@ -1,29 +1,58 @@
-DEVELOPER INSTRUCTIONS:
+Joker.com for [`libdns`](https://github.com/libdns/libdns)
 =======================
 
-This repo is a template for developers to use when creating new [libdns](https://github.com/libdns/libdns) provider implementations.
+[![Go Reference](https://pkg.go.dev/badge/github.com/kad/libdns-joker.svg)](https://pkg.go.dev/github.com/kad/libdns-joker)
 
-Be sure to update:
+This package implements the [libdns interfaces](https://github.com/libdns/libdns)
+for [Joker.com](https://joker.com), allowing you to add, set and delete TXT records,
+for example to solve ACME DNS-01 challenges. It uses the
+[SVC API](https://joker.com/faq/books/jokercom-faq-en/page/lets-encrypt-ssl-certificates).
 
-- The package name
-- The Go module name in go.mod
-- The latest `libdns/libdns` version in go.mod
-- All comments and documentation, including README below and godocs
-- License (must be compatible with Apache/MIT)
-- All "TODO:"s is in the code
-- All methods that currently do nothing
+It implements `libdns.RecordAppender`, `libdns.RecordSetter` and
+`libdns.RecordDeleter`.
 
-**Please be sure to conform to the semantics described at the [libdns godoc](https://github.com/libdns/libdns).**
+## Configuration
 
-_Remove this section from the readme before publishing._
+```sh
+go get github.com/kad/libdns-joker
+```
 
----
+| Field | JSON | Value |
+|---|---|---|
+| `Username` | `username` | "Dynamic DNS Authentication" username of the domain |
+| `Password` | `password` | its password |
 
-\<PROVIDER NAME\> for [`libdns`](https://github.com/libdns/libdns)
-=======================
+In Joker.com: **My Domains > DNS**, enable **Dynamic DNS**. These credentials are
+per domain and are not your account login.
 
-[![Go Reference](https://pkg.go.dev/badge/test.svg)](https://pkg.go.dev/github.com/libdns/TODO:PROVIDER_NAME)
+```go
+p := &joker.Provider{Username: "...", Password: "..."}
+_, err := p.AppendRecords(ctx, "example.com.", []libdns.Record{
+	libdns.TXT{Name: "_acme-challenge", Text: "token"},
+})
+```
 
-This package implements the [libdns interfaces](https://github.com/libdns/libdns) for \<PROVIDER\>, allowing you to manage DNS records.
+## Caveats
 
-TODO: Show how to configure and use. Explain any caveats.
+SVC replaces all TXT values of a name at once and cannot read them, so the
+provider remembers the values it set, in memory. Therefore:
+
+- TXT values at the same name set by anyone else are overwritten.
+- Two processes (for example two servers) must not solve challenges for the same
+  name at the same time.
+- After a restart, deleting a value set earlier does nothing. The next append
+  replaces it; deleting with an empty value removes all values of the name.
+- Only TXT records. The TTL is ignored. There is no `GetRecords`.
+- `SetRecords` is atomic for each name, but not across names.
+- Temporary failures are tried up to three times.
+
+## Development
+
+`make` runs tidy, lint, tests and build. Pushing a `v*` tag makes a release.
+
+`TestLive` changes real records and removes all TXT values of the test label:
+
+```sh
+JOKER_USERNAME=... JOKER_PASSWORD=... JOKER_TEST_ZONE=example.com \
+JOKER_TEST_LABEL=_acme-challenge.test go test -run TestLive -v
+```
