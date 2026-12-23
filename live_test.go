@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/libdns/libdns"
 )
 
 // TestLive changes real records. It runs only if JOKER_USERNAME, JOKER_PASSWORD,
@@ -55,4 +57,19 @@ func TestLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect()
+	// SetRecords replaces whatever the name has with exactly the given values
+	set := func(values ...string) {
+		t.Helper()
+		var recs []libdns.Record
+		for _, v := range values {
+			recs = append(recs, libdns.TXT{Name: label, Text: v})
+		}
+		if _, err := p.SetRecords(t.Context(), zone, recs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("live-three", "live-four")
+	expect("live-four", "live-three")
+	set("live-five")
+	expect("live-five")
 }
