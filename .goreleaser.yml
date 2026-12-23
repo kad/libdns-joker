@@ -1,0 +1,12 @@
+# This is a library: a release is a tag, source archive and changelog.
+version: 2
+builds:
+  - skip: true
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^ci:"
