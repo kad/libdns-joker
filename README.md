@@ -50,9 +50,56 @@ provider remembers the values it set, in memory. Therefore:
 
 `make` runs tidy, lint, tests and build. Pushing a `v*` tag makes a release.
 
-`TestLive` changes real records and removes all TXT values of the test label:
+## Testing against Joker
+
+`go test ./...` needs no account: it runs against a fake server, and `TestLive`
+is skipped.
+
+### What you need
+
+- A domain that uses Joker.com nameservers.
+- Its Dynamic DNS credentials: in **My Domains > DNS**, enable **Dynamic DNS**
+  and note the "Dynamic DNS Authentication" username and password.
+- A label that nothing else uses, such as `_acme-challenge.test`. **The test
+  removes all TXT values of that label.** Check that it is empty first:
+
+  ```sh
+  dig +short TXT _acme-challenge.test.example.com @y.ns.joker.com
+  ```
+
+- Outbound HTTPS to `svc.joker.com`, and DNS (port 53) to `y.ns.joker.com`,
+  which the test queries directly to avoid cached answers.
+
+### Run the live test
+
+Read the credentials without putting them in your shell history:
 
 ```sh
-JOKER_USERNAME=... JOKER_PASSWORD=... JOKER_TEST_ZONE=example.com \
-JOKER_TEST_LABEL=_acme-challenge.test go test -run TestLive -v
+read -r JOKER_USERNAME
+read -rs JOKER_PASSWORD
+export JOKER_USERNAME JOKER_PASSWORD
+export JOKER_TEST_ZONE=example.com            # the domain
+export JOKER_TEST_LABEL=_acme-challenge.test  # relative to the domain
+go test -count=1 -run TestLive -v
 ```
+
+It appends, deletes and sets values, and checks each step in DNS. It takes under
+a minute when changes show up quickly. `--- SKIP` means a variable is missing.
+
+### Try the API by hand
+
+The same variables work with `curl`. Repeat `value` to store several values;
+each request replaces all of them, and an empty `value=` removes them.
+
+```sh
+printf 'username=%s&password=%s&zone=%s&label=%s&type=TXT&value=one&value=two' \
+    "$JOKER_USERNAME" "$JOKER_PASSWORD" "$JOKER_TEST_ZONE" "$JOKER_TEST_LABEL" |
+    curl -X POST --data-binary @- https://svc.joker.com/nic/replace
+```
+
+A successful reply starts with `OK:`. The nameservers can lag behind the reply,
+so `dig` may show the previous values for a short while.
+
+For certificate tests with Caddy, use Let's Encrypt staging, as the
+[examples of the Caddy module](https://github.com/kad/caddy-dns-joker/tree/master/examples)
+do.
